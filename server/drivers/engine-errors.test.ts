@@ -123,6 +123,7 @@ describe("a text-only model sent an image", () => {
     expect(engineFailureKind("Z.ai HTTP 400: messages.content.type is invalid, allowed values: ['text']")).toBe("image_content");
     expect(plainFailureMessage("Z.ai", "Z.ai HTTP 400: messages.content.type is invalid, allowed values: ['text']"))
       .toBe(engineFailureMessage("Z.ai", "Z.ai HTTP 400: messages.content.type is invalid, allowed values: ['text']"));
+    expect(engineFailureKind("upstream HTTP 404: No endpoints found that support image input")).toBe("image_content");
     expect(engineFailureKind("Mistral HTTP 400: content is too long")).toBe("refused");
   });
 });

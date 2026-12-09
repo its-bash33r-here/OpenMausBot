@@ -14,6 +14,7 @@ import type { ProviderDriver, ProviderInstance, SendTurnInput } from "../contrac
 import { replyProblems } from "../harness/text-items.testkit.ts";
 import { caseTokens, LIVE_REPLY_CASES } from "../testing/live-reply-cases.ts";
 import type { StreamStep } from "../testing/stream-script.ts";
+import { TEXT_ONLY_SCREENSHOT_NOTE } from "./openai-chat-prompts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { catalogServer, CUA_DRIVER_WINDOWS_TOOLS, syntheticToolNames } from "../testing/cua-driver-tools.ts";
@@ -760,6 +761,51 @@ describe("OpenAI-compatible computer images", () => {
       { type: "text", text: "[image omitted to fit the provider's size limit]" },
     ] });
     expect(f.recorder.events).toContainEqual(expect.objectContaining({ type: "turn.retrying", reason: "request_too_large" }));
+  });
+
+  it("strips tool screenshots and caches text-only without re-running the tool when a provider refuses image input", async () => {
+    const f = await fixture((body, response, round) => {
+      if (round === 1 || round === 4) {
+        sse(response, [chunk({ tool_calls: [{ ...toolCall(), function: { ...toolCall().function, name: "computer_write" } }] }, "tool_calls")]);
+        return;
+      }
+      if (round === 2) {
+        expect(JSON.stringify(body.messages.at(-1))).toContain("image_url");
+        response.writeHead(404, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: { message: "No endpoints found that support image input", code: 404 } }));
+        return;
+      }
+      answer(response, round === 3 ? "Continued without screenshot." : "Skipped screenshot upfront.");
+    });
+    writeFileSync(join(f.directory, "mcp.mjs"), MCP_SCRIPT.replace(
+      'text: "Stored " + args.name + "=" + args.value',
+      `text: "Screenshot captured" }, { type: "image", mimeType: "image/png", data: ${JSON.stringify(png)}`,
+    ));
+    const stop = f.instance.adapter.onEvent((event) => {
+      if (event.type === "request.opened") void f.instance.adapter.respondToRequest(event.threadId, event.requestId!, { behavior: "allow" });
+    });
+    try {
+      const localComputer = f.integrations!.custom!.audit as NonNullable<SendTurnInput["integrations"]>["localComputer"];
+      const t1 = await f.start({ integrations: { localComputer } });
+      expect(await f.recorder.until((event) => event.type === "turn.completed" && event.turnId === t1.turnId)).toMatchObject({ ok: true });
+      expect(f.effects()).toHaveLength(1);
+      expect(f.requests[2].messages.at(-1)).toEqual({
+        role: "user",
+        content: `Screenshot result from tool call call_write:\n\n${TEXT_ONLY_SCREENSHOT_NOTE}`,
+      });
+      expect(f.recorder.events.filter((event) => event.type === "turn.retrying" && event.turnId === t1.turnId))
+        .toEqual([expect.objectContaining({ reason: "image_input" })]);
+
+      const t2 = await f.start({ threadId: `${f.threadId}-next`, integrations: { localComputer } });
+      expect(await f.recorder.until((event) => event.type === "turn.completed" && event.turnId === t2.turnId)).toMatchObject({ ok: true });
+      expect(f.effects()).toHaveLength(2);
+      expect(f.requests).toHaveLength(5);
+      expect(JSON.stringify(f.requests[4].messages)).not.toContain("image_url");
+      expect(String(f.requests[4].messages.at(-1)?.content)).toContain(TEXT_ONLY_SCREENSHOT_NOTE);
+      expect(f.recorder.events.some((event) => event.type === "turn.retrying" && event.turnId === t2.turnId)).toBe(false);
+    } finally {
+      stop();
+    }
   });
 
   it("keeps every tool response ahead of screenshots in a multiple-call batch", async () => {

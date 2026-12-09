@@ -77,3 +77,29 @@ export function chatUserContent(turn: SendTurnInput): string | ChatContentPart[]
 export function chatToolImages(callId: string, images?: ChatImagePart[]): ChatContentPart[] {
   return images?.length ? [{ type: "text", text: `Screenshot result from tool call ${callId}:` }, ...images] : [];
 }
+
+export function hasImageParts(messages: ReadonlyArray<{ content: string | ChatContentPart[] | null }>): boolean {
+  return messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === "image_url"));
+}
+
+/** Rewrites messages carrying `image_url` parts to plain text after a provider refuses image input. */
+export function stripImageParts<T extends { content: string | ChatContentPart[] | null }>(
+  messages: T[],
+  request: T | undefined,
+  attachmentNote: string,
+  screenshotNote: string,
+): boolean {
+  let stripped = false;
+  for (const message of messages) {
+    if (!Array.isArray(message.content) || !message.content.some((part) => part.type === "image_url")) continue;
+    stripped = true;
+    const text = message.content
+      .filter((part): part is ChatTextPart => part.type === "text")
+      .map((part) => part.text)
+      .filter(Boolean)
+      .join("\n\n");
+    const note = message === request ? attachmentNote : screenshotNote;
+    message.content = text ? `${text}\n\n${note}` : note;
+  }
+  return stripped;
+}

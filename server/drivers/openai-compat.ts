@@ -442,7 +442,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       computerUse: true,
       nudgeAnnouncedAction: true,
       models: () => reasoningCatalog(catalog, reasoningFor),
-      prepareTurn: (turn, signal) => loading && (turn.variant || isOllamaServer(config)) ? waitForCatalog(loading, signal) : undefined,
+      prepareTurn: (turn, signal) => loading && (turn.variant || isOllamaServer(config) || (openRouter && Boolean(turn.images?.length || turn.videos?.length))) ? waitForCatalog(loading, signal) : undefined,
       selectedReasoning: (model, variant) => Boolean(variant && fact(model)?.thinking?.choices.includes(variant)),
       refreshModels: async () => { if (firstGlmList) {
           await firstGlmList;

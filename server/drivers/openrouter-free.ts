@@ -19,6 +19,7 @@ export const OPENROUTER_FAILURES = {
   credits: "This model needs OpenRouter credit (HTTP 402). Pick a model marked (free), or add credit at openrouter.ai/credits.",
   privacy: "OpenRouter's privacy settings block this free model (HTTP 404). Allow free model endpoints at openrouter.ai/settings/privacy, or pick another model.",
   tools: "This model can't use tools, which bots need (HTTP 404). Pick another model, such as one marked (free).",
+  images: "This model or provider route can't accept image input (HTTP 404). Pick a vision-capable model or set an image model for this bot.",
   freeLimit: "OpenRouter's limit for free models is used up for now (HTTP 429). Free models allow a set number of requests each day: wait for it to reset, or add credit at openrouter.ai/credits to raise it.",
 } as const;
 
@@ -111,6 +112,7 @@ export function openRouterFailure(text: string, model: string): string | null {
     return OPENROUTER_FAILURES.privacy;
   }
   if (/\bno endpoints found that support tool use\b/i.test(text)) return OPENROUTER_FAILURES.tools;
+  if (/\bno endpoints found that support image input\b/i.test(text)) return OPENROUTER_FAILURES.images;
   if ((status === 429 || /\brate limit exceeded\b/i.test(text)) && (free || /\bfree-models-per-/i.test(text))) {
     return OPENROUTER_FAILURES.freeLimit;
   }

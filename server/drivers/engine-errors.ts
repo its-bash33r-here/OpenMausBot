@@ -34,10 +34,9 @@ const TOOL_SCHEMA = /moonshot flavou?red json schema|schema exceeds maximum allo
 const SCHEMA_TOOL_NAME = /\b(?:function|tool) ['"`]([\w.:-]{1,128})['"`]/i;
 const SCHEMA_TOO_LARGE = /exceeds maximum allowed size|\btoo (?:large|long|big)\b/i;
 
-/** Z.ai GLM's refusal (api.z.ai and open.bigmodel.cn, chat-completions form) when a request carries a content part a
- * text-only model cannot read: an image that reached the conversation — attached in chat or returned by a tool — is
- * resent with every turn, so each one fails with these words. */
-const IMAGE_CONTENT = /\bmessages\.content\.type is invalid, allowed values: \[['"]text['"]\]/i;
+/** Provider refusals when a request carries an image part a text-only model or pinned route cannot read
+ * (Z.ai GLM and OpenRouter endpoint routing). */
+const IMAGE_CONTENT = /\bmessages\.content\.type is invalid, allowed values: \[['"]text['"]\]|\bno endpoints found that support image input\b/i;
 /** The model OpenCode 2.2.5 names in a no-route refusal ("Unsupported package for <id>: <package>", "Model unavailable:
  * <id>", "Cannot initialize <id>: …"); an id may hold a colon ("ollama-cloud/deepseek-v4.1-flash:1017"). */
 const NO_ROUTE_MODEL = /\b(?:Unsupported package for|Variant unavailable for|Cannot initialize|Model unavailable:) (\S+?)[:.]?(?=\s|$)/i;

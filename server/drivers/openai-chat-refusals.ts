@@ -79,6 +79,23 @@ export function rejectsReasoningReplay(status: number, body: string): boolean {
     /\b(?:unsupported|not supported|unknown|unrecognized|unexpected|not permitted|not allowed)\b/i.test(message);
 }
 
+export class UnsupportedImageInputError extends Error {}
+
+/** OpenRouter ("No endpoints found that support image input", HTTP 404) and OpenAI-compatible endpoints
+ * refusing a request whose message content carries an image part. */
+export function rejectsImageInput(status: number, body: string): boolean {
+  if (status !== 400 && status !== 404 && status !== 422) return false;
+  let envelope: Record<string, unknown> | undefined;
+  try { envelope = object(JSON.parse(body)); } catch { envelope = undefined; }
+  const raw = object(envelope?.error)?.message ?? envelope?.error ?? envelope?.message ?? body;
+  if (typeof raw !== "string") return false;
+  return /\bno endpoints found that support image input\b/i.test(raw) ||
+    /\bmessages\.content\.type is invalid, allowed values: \[['"]text['"]\]/i.test(raw) ||
+    /\b(?:does not|doesn't|cannot|can't) support image(?:s| input)\b/i.test(raw) ||
+    /\b(?:image_url|input_image|image input|image content)\b[^\n]{0,40}\b(?:is|are) not supported\b/i.test(raw) ||
+    /\bunsupported (?:content|part) type\b[^\n]{0,30}\bimage(?:_url)?\b/i.test(raw);
+}
+
 /** Groq fails a completion with `tool_use_failed` when a generated tool call is invalid: usually a
  *  tool it was not offered (gpt-oss inventing a "json" tool), sometimes arguments missing the schema.
  *  oMLX ends the stream with `invalid_tool_call` or `incomplete_tool_call` when it cannot parse the
